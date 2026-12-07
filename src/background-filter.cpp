@@ -178,7 +178,7 @@ obs_properties_t *background_filter_properties(void *data)
 				 threshold_props);
 
 	/* Mask expansion slider - in advanced settings */
-	obs_properties_add_int_slider(props, "mask_expansion", obs_module_text("MaskExpansion"), -30, 30, 1);
+	obs_properties_add_int_slider(props, "mask_expansion", obs_module_text("MaskExpansion"), -100, 100, 1);
 
 	/* GPU, CPU and performance Props */
 	obs_property_t *p_use_gpu = obs_properties_add_list(props, "useGPU", obs_module_text("InferenceDevice"),

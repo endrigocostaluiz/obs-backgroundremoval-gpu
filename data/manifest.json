@@ -7,9 +7,9 @@
   "long_description": "A plugin for OBS Studio that allows you to replace the background in portrait images and video, as well as enhance low-light scenes.",
   "os_arch": "windows-x64, macos, ubuntu-x86_64",
   "urls": {
-    "repository": "https://github.com/endrigocostaluiz/obs-backgroundremoval-directml",
+    "repository": "https://github.com/endrigocostaluiz/obs-backgroundremoval-gpu",
     "website": "https://royshil.github.io/obs-backgroundremoval/",
-    "support": "https://github.com/royshil/obs-backgroundremoval/issues"
+    "support": "https://github.com/endrigocostaluiz/obs-backgroundremoval-gpu/issues"
   },
   "has_banner": true,
   "has_icon": true

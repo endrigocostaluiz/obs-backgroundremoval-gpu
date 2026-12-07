@@ -32,7 +32,7 @@ const char *const KAWASE_BLUR_EFFECT_PATH = "effects/kawase_blur.effect";
 const char *const BLEND_EFFECT_PATH = "effects/blend_images.effect";
 
 const char *const PLUGIN_INFO_TEMPLATE =
-	"<a href=\"https://github.com/endrigocostaluiz/obs-backgroundremoval-directml\">Background Removal</a> (%1) "
+	"<a href=\"https://github.com/endrigocostaluiz/obs-backgroundremoval-gpu\">Background Removal</a> (%1) "
 	"desenvolvido por <a href=\"https://github.com/endrigocostaluiz\">endrigocostaluiz</a><br>"
 	"Baseado no plugin de <a href=\"https://github.com/royshil/obs-backgroundremoval/\">Roy Shilkrot</a> ❤️ "
 	"<a href=\"https://github.com/sponsors/royshil\">Apoie o autor original</a>";

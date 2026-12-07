@@ -1,172 +1,236 @@
-# OBS Background Removal — GPU DirectML e imagem de fundo (1.4.1.1)
+<div align="center">
 
-Fork desenvolvido por [endrigocostaluiz](https://github.com/endrigocostaluiz), baseado no
-[obs-backgroundremoval 1.4.1](https://github.com/royshil/obs-backgroundremoval) de Roy Shilkrot e colaboradores.
-Licença: GPL-3.0-or-later, a mesma do original.
+# 🎥 OBS Background Removal — GPU Edition
 
-## Mudanças em relação à 1.4.1 (dezembro de 2026)
+**Remova ou troque o fundo da sua câmera no OBS, sem tela verde, com a IA rodando na placa de vídeo.**
 
-- Opção **GPU - DirectML** no dispositivo de inferência (Windows).
-- Opção **Usar imagem de fundo**: troca o fundo por uma imagem PNG, JPG ou BMP, recortada para cobrir o quadro.
-- Verificação de atualização desativada, para uma versão oficial não sobrescrever esta.
-- Workflows de CI do projeto original removidos.
+![Versão](https://img.shields.io/badge/vers%C3%A3o-1.4.1.1-2ea44f)
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64-0078d4)
+![GPU](https://img.shields.io/badge/GPU-DirectML-7b42bc)
+![OBS](https://img.shields.io/badge/testado%20no-OBS%2033.0.3-302e31)
+[![Licença](https://img.shields.io/badge/licen%C3%A7a-GPL--3.0--or--later-blue)](LICENSE)
 
-## Compilar e instalar (Windows x64)
+[Novidades](#-o-que-mudou) · [Desempenho](#-desempenho-cpu-x-gpu) · [Instalação](#-instalação) · [Como usar](#-como-usar) · [Opções](#%EF%B8%8F-todas-as-opções) · [Problemas](#-resolvendo-problemas)
 
-Requisitos: OBS Studio instalado (testado com 33.0.3), Git e Visual Studio 2022 Build Tools (C++ e CMake).
+<img src="demo.gif" alt="Demonstração da remoção de fundo">
 
-Crie a pasta `deps` ao lado da pasta do repositório (não dentro dela):
+<sub>Demonstração do projeto original.</sub>
 
-| Pasta | Conteúdo |
-|---|---|
-| `deps/ort` | pacote NuGet `Microsoft.ML.OnnxRuntime.DirectML` 1.24.4, extraído |
-| `deps/directml` | pacote NuGet `Microsoft.AI.DirectML` 1.15.4, extraído |
-| `deps/obs-deps` | `windows-deps-2025-07-11-x64.zip` de [obs-deps](https://github.com/obsproject/obs-deps/releases), extraído |
-| `deps/obs-studio` | código-fonte do [OBS Studio](https://github.com/obsproject/obs-studio) 31.1.1 |
+</div>
 
-O OpenCV é baixado e compilado pelo próprio script. O instalador atualiza uma instalação existente do plugin
-oficial 1.4.1 (os modelos vêm dela) e guarda um backup.
+---
+
+Fork desenvolvido por [**endrigocostaluiz**](https://github.com/endrigocostaluiz), baseado no
+[obs-backgroundremoval 1.4.1](https://github.com/royshil/obs-backgroundremoval) de **Roy Shilkrot** e colaboradores.
+
+## 🚀 O que mudou
+
+Na 1.4.1 oficial para Windows, a lista **Dispositivo de Inferência** mostra só **CPU**: o pacote é compilado sem
+nenhum suporte a GPU. Esta edição resolve isso e traz mais novidades.
+
+| | Original 1.4.1 (Windows) | GPU Edition |
+|---|:---:|:---:|
+| IA na CPU | ✅ | ✅ |
+| IA na placa de vídeo (DirectML) | ❌ | ✅ |
+| Fundo transparente | ✅ | ✅ |
+| Fundo desfocado | ✅ | ✅ |
+| **Trocar o fundo por uma imagem**, direto no filtro | ❌ | ✅ |
+| Aviso de atualização | ✅ | desativado¹ |
+
+<sub>¹ Para uma versão oficial não ser instalada por cima desta sem você perceber.</sub>
+
+### Por que DirectML?
+
+- Usa o DirectX 12 do próprio Windows: **não precisa instalar CUDA** nem SDK de fabricante.
+- Funciona, em princípio, com placas **NVIDIA, AMD e Intel** compatíveis com DirectX 12.
+  Até agora foi testado apenas em NVIDIA.
+- As DLLs ficam numa subpasta do plugin, sem mexer nos arquivos do OBS nem do Windows.
+
+## 📊 Desempenho: CPU x GPU
+
+Tempo de inferência por quadro (mediana), em ritmo de 60 FPS. A 60 FPS, cada quadro tem **16,67 ms**.
+
+| Modelo | CPU (1 thread) | GPU DirectML | Uso de CPU por quadro (CPU → GPU) |
+|---|---:|---:|---:|
+| **MediaPipe** (recomendado) | 5,77 ms | **2,47 ms** | 6,17 → **0,86 ms** |
+| Selfie Segmentation | 7,29 ms | **2,21 ms** | 8,88 → 1,74 ms |
+| SINet | 22,07 ms | **2,86 ms** | 21,88 → 1,95 ms |
+| PPHumanSeg | 20,83 ms | **2,75 ms** | 21,15 → 1,98 ms |
+| Selfie Multiclass | 127,22 ms | **4,69 ms** | 126,41 → 2,63 ms |
+
+Com o MediaPipe, a IA fica cerca de **2,3x mais rápida** e usa cerca de **7x menos CPU**.
+
+> [!NOTE]
+> Medido numa RTX 4080 SUPER com Ryzen 7 5800X3D, com o OBS fechado. Os números são **só da IA**, não do filtro
+> inteiro nem do FPS final. Com um jogo ocupando a placa, ou em outro hardware, o resultado muda.
+> Para medir no seu PC: `build-support\bench\run.ps1`.
+
+### Como o filtro funciona
+
+```mermaid
+flowchart LR
+    A[📷 Câmera] --> B[Cópia do quadro<br>para a memória]
+    B --> C[🧠 IA<br><b>GPU DirectML</b> ou CPU]
+    C --> D[Ajustes da máscara<br>CPU]
+    D --> E[🖼️ Composição<br>GPU]
+    E --> F[Transparente, desfocado<br>ou imagem]
+```
+
+## 📦 Instalação
+
+Ainda não há instalador pronto para baixar: é preciso **compilar uma vez**. Os comandos abaixo fazem isso no
+PowerShell.
+
+### 1. Pré-requisitos
+
+- Windows 10 ou 11 (x64) e placa de vídeo com DirectX 12
+- [OBS Studio](https://obsproject.com/) (testado no 33.0.3)
+- [Git](https://git-scm.com/download/win)
+- Visual Studio 2022 Build Tools com C++:
 
 ```powershell
+winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+```
+
+### 2. Plugin oficial 1.4.1
+
+Os modelos de IA vêm dele. Baixe `obs-backgroundremoval-1.4.1-windows-x64.zip` na
+[página da versão 1.4.1](https://github.com/royshil/obs-backgroundremoval/releases/tag/1.4.1) e copie a pasta
+`obs-backgroundremoval` para:
+
+```
+C:\ProgramData\obs-studio\plugins\
+```
+
+### 3. Código e dependências
+
+Use um caminho curto, como `C:\obs-gpu`:
+
+```powershell
+mkdir C:\obs-gpu\deps; cd C:\obs-gpu
+git clone https://github.com/endrigocostaluiz/obs-backgroundremoval-gpu.git
+
+$ProgressPreference = 'SilentlyContinue'
+$packages = @{
+    ort        = 'https://www.nuget.org/api/v2/package/Microsoft.ML.OnnxRuntime.DirectML/1.24.4'
+    directml   = 'https://www.nuget.org/api/v2/package/Microsoft.AI.DirectML/1.15.4'
+    'obs-deps' = 'https://github.com/obsproject/obs-deps/releases/download/2025-07-11/windows-deps-2025-07-11-x64.zip'
+}
+foreach ($name in $packages.Keys) {
+    Invoke-WebRequest $packages[$name] -OutFile "deps\$name.zip"
+    Expand-Archive "deps\$name.zip" "deps\$name"
+}
+git clone --depth 1 --branch 31.1.1 https://github.com/obsproject/obs-studio.git deps\obs-studio
+```
+
+### 4. Compilar e instalar
+
+Feche o OBS antes de instalar.
+
+```powershell
+cd C:\obs-gpu\obs-backgroundremoval-gpu
 powershell -ExecutionPolicy Bypass -File build-support\build.ps1
-powershell -ExecutionPolicy Bypass -File build-support\install.ps1          # com o OBS fechado
-powershell -ExecutionPolicy Bypass -File build-support\install.ps1 -Restore # volta ao original
+powershell -ExecutionPolicy Bypass -File build-support\install.ps1
 ```
 
----
+A primeira compilação demora mais, porque o OpenCV é baixado e compilado junto. O instalador guarda um backup
+dos arquivos originais em `C:\obs-gpu\backup`.
 
-# Documentação original
+### ↩️ Voltar ao plugin original
 
-# OBS Plugin: Portrait Background Removal / Virtual Green-screen and Low-Light Enhancement
-
-<div align="center">
-
-[![GitHub](https://img.shields.io/github/license/royshil/obs-backgroundremoval)](https://github.com/royshil/obs-backgroundremoval/blob/main/LICENSE)
-[![GitHub Workflow Status](https://github.com/royshil/obs-backgroundremoval/actions/workflows/push.yaml/badge.svg)](https://github.com/royshil/obs-backgroundremoval/actions/workflows/push.yaml)
-[![Total downloads](https://img.shields.io/github/downloads/royshil/obs-backgroundremoval/total)](https://github.com/royshil/obs-backgroundremoval/releases)
-![Flathub](https://img.shields.io/flathub/downloads/com.obsproject.Studio.Plugin.BackgroundRemoval?label=Flathub%20Installs)
-[![GitHub release (latest by date)](https://img.shields.io/github/v/release/royshil/obs-backgroundremoval)](https://github.com/royshil/obs-backgroundremoval/releases)
-
-</div>
-
-A plugin for [OBS Studio](https://obsproject.com/) that allows you to replace the background in portrait images and video, as well as enhance low-light scenes.
-
-<p align="center">
-  <a href="https://royshil.github.io/obs-backgroundremoval/">
-    <b>⬇️ Download & Install OBS Background Removal ⬇️</b>
-  </a>
-</p>
-
-Or, browse versions on [releases page](https://github.com/royshil/obs-backgroundremoval/releases).
-
-> Not working? Please try [the Lite version (Live Background Removal Lite)](https://github.com/kaito-tokyo/live-backgroundremoval-lite) developed by one of us (Kaito Udagawa).
-
-## Usage
-
-<div style="text-align:center;">
-<video src="https://github.com/royshil/obs-backgroundremoval/assets/1067855/5ba5aae2-7ea2-4c90-ad45-fba5ccde1a4e" width="320"></video>
-</div>
-
-Check out the [usage guide page](https://royshil.github.io/obs-backgroundremoval/usage/) for usage walkthrough and recommendations.
-
-Additional tutorial videos:
-
-- [▶︎ Official guide to the Background Removal plugin for OBS Studio on YouTube](https://www.youtube.com/playlist?list=PLfd4SnaQQz_DVr_18OQozucYmiC56rRhy)
-- Depth of Field effect: https://youtu.be/jC3EKSpNjQk
-- Low-light enhancement: https://youtu.be/WSBLYWFrn2Q
-- Remove background from ANY object (not just human): https://youtu.be/N74VCDCToX8
-
-## How to build from source
-
-**Windows**:
-
-```pwsh
-git clone https://github.com/royshil/obs-backgroundremoval.git
+```powershell
+powershell -ExecutionPolicy Bypass -File build-support\install.ps1 -Restore
 ```
 
-**Platforms we support building from source officially:**
+## 🎬 Como usar
 
-```
-git clone https://github.com/royshil/obs-backgroundremoval.git
-cd obs-backgroundremoval
-sudo ./bin/bootstrap
-./bin/setup
-./bin/build
-sudo dpkg -i release/obs-backgroundremoval-*-linux-gnu.deb
-```
+1. No OBS, clique com o botão direito na sua câmera → **Filtros**.
+2. Em **Filtros de efeito**, clique em **+** → **Remoção de Fundo**.
+3. Marque **Configurações Avançadas**.
+4. Em **Dispositivo de Inferência**, escolha **GPU - DirectML**.
 
-The supported platforms are:
+### Escolha o seu fundo
 
-- Debian Forky (x86_64 and arm64)
+| Quero | Como |
+|---|---|
+| Fundo **transparente** (mostra o que está atrás na cena) | Desfoque em `0` e imagem desmarcada |
+| Fundo **desfocado** | Aumente o fator de desfoque |
+| Fundo com **imagem** | Marque **Usar imagem de fundo** e escolha um PNG, JPG ou BMP |
 
-We plan to add building scripts for popular platforms such as Windows, Mac, and various distributions of Linux.
+A imagem é recortada para cobrir o quadro, sem distorcer, e tem prioridade sobre o desfoque.
 
-## Introduction
+### ✨ Ajustes sugeridos para começar
 
-This plugin is meant to make it easy to replace the background in portrait images and video.
-It is using a neural network to predict the mask of the portrait and remove the background pixels.
-It's easily composable with other OBS plugins to replace the background with e.g. an image or
-a transparent color.
+| Opção | Valor |
+|---|---|
+| Modelo de segmentação | MediaPipe |
+| Dispositivo de Inferência | GPU - DirectML |
+| Calcular máscara a cada X quadro | 1 |
+| Número de Threads CPU | 1 |
+| Limiar | 0,50 |
+| Mask expansion | 0 |
+| Silhueta Suave | 0,50 |
+| Silhueta desfocada | 0,10 |
+| Temporal smooth factor | 0,85 |
+| Skip image based on similarity? | desmarcado |
 
-If you like this work, which is given to you completely free of charge, please consider supporting it by sponsoring us on GitHub:
+São um ponto de partida: iluminação e câmera mudam o resultado. Ajuste olhando o preview.
 
-- https://github.com/sponsors/royshil
-- https://github.com/sponsors/umireon
+## ⚙️ Todas as opções
 
-### Support and Help
+<details>
+<summary><b>Filtro "Remoção de Fundo"</b></summary>
 
-Reach out to us on [GitHub Discussions](https://github.com/royshil/obs-backgroundremoval/discussions) or the [OBS Plugins forum](https://obsproject.com/forum/resources/background-removal-portrait-segmentation.1260/) for online / immediate help.
+| Opção | O que faz |
+|---|---|
+| Stop filter when source is inactive | Pausa o filtro quando a fonte não está em uso |
+| Ativar Limiar | Separa pessoa e fundo por um ponto de corte |
+| Limiar | Quanto maior, mais área é tratada como fundo |
+| Filtro de contorno | Descarta regiões pequenas da máscara |
+| Silhueta Suave | Suaviza o contorno |
+| Silhueta desfocada | Borra a transição entre pessoa e fundo |
+| Mask expansion | Positivo aumenta a área da pessoa; negativo diminui |
+| Dispositivo de Inferência | CPU ou **GPU - DirectML** |
+| Calcular máscara a cada X quadro | Valores maiores economizam recursos, com a borda mais atrasada |
+| Número de Threads CPU | Threads usadas pela IA |
+| Modelo de segmentação | MediaPipe, SINet, Selfie Segmentation, Selfie Multiclass, PPHumanSeg, Robust Video Matting, TCMonoDepth |
+| Temporal smooth factor | Mistura máscaras entre quadros para reduzir tremor |
+| Skip image based on similarity? | Reaproveita a máscara se a imagem quase não mudou |
+| Fator de desfoque | Intensidade do desfoque do fundo (0 a 20) |
+| **Usar imagem de fundo** 🆕 | Troca o fundo por uma imagem sua |
+| Ativar desfoque focal | Desfoque variável por ponto e profundidade de foco |
 
-If you found a bug or want to suggest a feature or improvement please open an [issue](https://github.com/royshil/obs-backgroundremoval/issues).
+</details>
 
-If you are looking for hands-on help or private consultation please select a [sponsorship tier](https://github.com/sponsors/royshil?frequency=one-time).
+<details>
+<summary><b>Filtro "Melhorar Retrato" (pouca luz)</b></summary>
 
-### Technical Details
+Clareia a imagem em ambientes escuros. Modelos: TBEFN, URetinex-Net e Aprimoramento Guiado Semântico. A força do
+efeito é ajustável, e a opção **GPU - DirectML** também aparece aqui (ainda não testada neste filtro).
 
-GPU support:
+</details>
 
-- On Windows, we plan to support WinML acceleration.
-- On Mac we support CoreML for acceleration, which is efficient on Apple Silicon. **Note:** This plugin does not support cross-architecture translation (Rosetta2). Intel binaries on Apple Silicon or Apple Silicon binaries on Intel will crash.
-- On Linux CUDA, ROCM (deprecated in ONNX Runtime 1.23.0), and MIGraphX are supported if this plugin is built from source. Ensure your ONNX Runtime installation has CUDA, ROCM, or MIGraphX support. For AMD GPUs, MIGraphX is recommended as ROCM was removed from ONNX Runtime starting with version 1.23.0.
-- The goal of this plugin is to be available for everyone on every system, even if they don't own a GPU.
+## 🔧 Resolvendo problemas
 
-Number of CPU threads is controllable through the UI settings. A 2-thread setting works best.
+| Sintoma | O que verificar |
+|---|---|
+| Não aparece **GPU - DirectML** | Marque **Configurações Avançadas**. No rodapé do filtro deve constar a versão `1.4.1.1` |
+| Fundo preto em vez de transparente | É normal quando não há nada atrás da câmera na cena |
+| A imagem não aparece | Confira se **Usar imagem de fundo** está marcado e se o arquivo ainda existe |
+| Sobra fundo em volta de você | Aumente o **Limiar** e deixe **Mask expansion** em `0` |
+| Voltou a aparecer só CPU | Uma reinstalação do plugin oficial sobrescreve esta versão. Rode o `install.ps1` de novo |
 
-The pretrained model weights used for portrait foreground segmentation are taken from:
+Os logs do OBS ficam em **Ajuda → Arquivos de log**. Procure por `obs-backgroundremoval`.
 
-- https://github.com/anilsathyan7/Portrait-Segmentation/tree/master/SINet
-- https://github.com/PaddlePaddle/PaddleSeg/tree/release/2.7/contrib/PP-HumanSeg
-- https://github.com/PINTO0309/PINTO_model_zoo/tree/main/082_MediaPipe_Meet_Segmentation
-- https://github.com/PeterL1n/RobustVideoMatting
-- https://github.com/PINTO0309/PINTO_model_zoo/tree/main/384_TCMonoDepth and https://github.com/yu-li/TCMonoDepth
+## 🙏 Créditos e licença
 
-Image enhancement (low light) models are taken from:
+- Plugin original: [obs-backgroundremoval](https://github.com/royshil/obs-backgroundremoval), de
+  [Roy Shilkrot](https://github.com/royshil), Kaito Udagawa e colaboradores.
+  Se o plugin ajuda você, [apoie o autor original](https://github.com/sponsors/royshil) ❤️
+- GPU DirectML, imagem de fundo e scripts de build (dezembro de 2026):
+  [endrigocostaluiz](https://github.com/endrigocostaluiz).
+- Inferência: [ONNX Runtime](https://onnxruntime.ai/) e
+  [DirectML](https://github.com/microsoft/DirectML). Processamento de imagem: [OpenCV](https://opencv.org/).
 
-- https://github.com/PINTO0309/PINTO_model_zoo/tree/main/213_TBEFN
-- https://github.com/PINTO0309/PINTO_model_zoo/tree/main/372_URetinex-Net
-- https://github.com/PINTO0309/PINTO_model_zoo/tree/main/370_Semantic-Guided-Low-Light-Image-Enhancement
-
-Some more information about how I built it: https://www.morethantechnical.com/2021/04/15/obs-plugin-for-portrait-background-removal-with-onnx-sinet-model/ and https://www.morethantechnical.com/2023/05/20/building-an-obs-background-removal-plugin-a-walkthrough/
-
-### Code Walkthrough
-
-This video on YouTube will take you through the major parts of the code and explain them.
-
-<div align="center">
-  <a href="https://youtu.be/iFQtcJg0Wsk" target="_blank">
-    <img width="50%" src="https://img.youtube.com/vi/iFQtcJg0Wsk/maxresdefault.jpg"/>
-  </a>
-</div>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=royshil/obs-backgroundremoval&type=Date&theme=dark" />
-  <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=royshil/obs-backgroundremoval&type=Date" />
-  <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=royshil/obs-backgroundremoval&type=Date" />
-</picture>
-
----
-
-> SPDX-FileCopyrightText: 2021-2026 Roy Shilkrot <roy.shil@gmail.com>  
-> SPDX-FileCopyrightText: 2023-2026 Kaito Udagawa <umireon@kaito.tokyo>  
->
-> SPDX-License-Identifier: GPL-3.0-or-later  
+Distribuído sob a licença [GPL-3.0-or-later](LICENSE), a mesma do original. Componentes e modelos têm licenças
+próprias, indicadas em [LICENSES](LICENSES) e nos arquivos `.license`.

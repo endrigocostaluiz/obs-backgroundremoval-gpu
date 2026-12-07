@@ -16,19 +16,25 @@ extern "C" {
 
 FARPROC WINAPI DelayLoadHook(unsigned dliNotify, PDelayLoadInfo pdli)
 {
-	if (dliNotify == dliNotePreLoadLibrary) {
-		const std::string dllName(pdli->szDll);
-		if (dllName == "onnxruntime.dll") {
-			const std::filesystem::path binaryDir("../../obs-plugins/64bit");
-			const std::filesystem::path absPath =
-				std::filesystem::absolute(binaryDir / PLUGIN_NAME / dllName);
-			obs_log(LOG_INFO, "Loading %S from %S", dllName.c_str(), absPath.c_str());
-			return (FARPROC)LoadLibraryExW(absPath.c_str(), NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
-		} else {
-			return NULL;
-		}
+	if (dliNotify != dliNotePreLoadLibrary || std::string(pdli->szDll) != "onnxruntime.dll") {
+		return NULL;
 	}
-	return NULL;
+
+	// The runtime DLLs live in a subfolder next to the plugin binary, wherever it is installed
+	const char *modulePath = obs_get_module_binary_path(obs_current_module());
+	const std::filesystem::path runtimeDir =
+		std::filesystem::path(reinterpret_cast<const char8_t *>(modulePath)).parent_path() / PLUGIN_NAME;
+
+	// Preload the bundled DirectML so ONNX Runtime does not pick the older System32 copy
+	const std::filesystem::path directmlPath = (runtimeDir / "DirectML.dll").make_preferred();
+	const std::filesystem::path ortPath = (runtimeDir / "onnxruntime.dll").make_preferred();
+
+	if (!LoadLibraryExW(directmlPath.c_str(), NULL, LOAD_WITH_ALTERED_SEARCH_PATH)) {
+		obs_log(LOG_WARNING, "Failed to load %ls (error %lu)", directmlPath.c_str(), GetLastError());
+	}
+
+	obs_log(LOG_INFO, "Loading %ls", ortPath.c_str());
+	return (FARPROC)LoadLibraryExW(ortPath.c_str(), NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
 }
 
 const PfnDliHook __pfnDliNotifyHook2 = DelayLoadHook;

@@ -8,6 +8,8 @@ uniform float4x4 ViewProj;
 uniform texture2d image;     // input RGBA
 uniform texture2d alphamask; // alpha mask
 uniform texture2d blurredBackground; // input RGBA
+uniform texture2d backgroundImage;   // user picture, straight alpha
+uniform float2 backgroundScale;      // crops the picture so it covers the frame
 
 sampler_state textureSampler {
 	Filter    = Linear;
@@ -61,6 +63,29 @@ float4 PSAlphaMaskRGBAWithoutBlur(VertDataOut v_in) : TARGET
 	outputRGBA.rgb = inputRGBA.rgb * a;
 	outputRGBA.a = a;
 	return outputRGBA;
+}
+
+float4 PSAlphaMaskRGBAWithImage(VertDataOut v_in) : TARGET
+{
+	float4 inputRGBA = image.Sample(textureSampler, v_in.uv);
+	inputRGBA.rgb = max(float3(0.0, 0.0, 0.0), inputRGBA.rgb / inputRGBA.a);
+
+	float a = (1.0 - alphamask.Sample(textureSampler, v_in.uv).r) * inputRGBA.a;
+	float4 background = backgroundImage.Sample(textureSampler, (v_in.uv - 0.5) * backgroundScale + 0.5);
+
+	float4 outputRGBA;
+	outputRGBA.rgb = inputRGBA.rgb * a + background.rgb * background.a * (1.0 - a);
+	outputRGBA.a = 1;
+	return outputRGBA;
+}
+
+technique DrawWithImage
+{
+	pass
+	{
+		vertex_shader = VSDefault(v_in);
+		pixel_shader  = PSAlphaMaskRGBAWithImage(v_in);
+	}
 }
 
 technique DrawWithBlur

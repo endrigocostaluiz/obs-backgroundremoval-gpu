@@ -1,3 +1,42 @@
+# OBS Background Removal — GPU DirectML e imagem de fundo (1.4.1.1)
+
+Fork desenvolvido por [endrigocostaluiz](https://github.com/endrigocostaluiz), baseado no
+[obs-backgroundremoval 1.4.1](https://github.com/royshil/obs-backgroundremoval) de Roy Shilkrot e colaboradores.
+Licença: GPL-3.0-or-later, a mesma do original.
+
+## Mudanças em relação à 1.4.1 (dezembro de 2026)
+
+- Opção **GPU - DirectML** no dispositivo de inferência (Windows).
+- Opção **Usar imagem de fundo**: troca o fundo por uma imagem PNG, JPG ou BMP, recortada para cobrir o quadro.
+- Verificação de atualização desativada, para uma versão oficial não sobrescrever esta.
+- Workflows de CI do projeto original removidos.
+
+## Compilar e instalar (Windows x64)
+
+Requisitos: OBS Studio instalado (testado com 33.0.3), Git e Visual Studio 2022 Build Tools (C++ e CMake).
+
+Crie a pasta `deps` ao lado da pasta do repositório (não dentro dela):
+
+| Pasta | Conteúdo |
+|---|---|
+| `deps/ort` | pacote NuGet `Microsoft.ML.OnnxRuntime.DirectML` 1.24.4, extraído |
+| `deps/directml` | pacote NuGet `Microsoft.AI.DirectML` 1.15.4, extraído |
+| `deps/obs-deps` | `windows-deps-2025-07-11-x64.zip` de [obs-deps](https://github.com/obsproject/obs-deps/releases), extraído |
+| `deps/obs-studio` | código-fonte do [OBS Studio](https://github.com/obsproject/obs-studio) 31.1.1 |
+
+O OpenCV é baixado e compilado pelo próprio script. O instalador atualiza uma instalação existente do plugin
+oficial 1.4.1 (os modelos vêm dela) e guarda um backup.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File build-support\build.ps1
+powershell -ExecutionPolicy Bypass -File build-support\install.ps1          # com o OBS fechado
+powershell -ExecutionPolicy Bypass -File build-support\install.ps1 -Restore # volta ao original
+```
+
+---
+
+# Documentação original
+
 # OBS Plugin: Portrait Background Removal / Virtual Green-screen and Low-Light Enhancement
 
 <div align="center">

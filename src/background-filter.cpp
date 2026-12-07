@@ -19,6 +19,7 @@
 
 #include <opencv2/imgproc.hpp>
 
+#include <algorithm>
 #include <numeric>
 #include <memory>
 #include <exception>
@@ -68,6 +69,10 @@ struct background_removal_filter : public filter_data, public std::enable_shared
 	gs_effect_t *effect;
 	gs_effect_t *kawaseBlurEffect;
 
+	// Only touched while holding the graphics context
+	gs_texture_t *backgroundImage = nullptr;
+	std::string backgroundImagePath;
+
 	std::mutex modelMutex;
 
 	~background_removal_filter() { obs_log(LOG_INFO, "Background removal filter destructor called"); }
@@ -107,6 +112,12 @@ static bool enable_image_similarity(obs_properties_t *ppts, obs_property_t *p, o
 {
 	UNUSED_PARAMETER(p);
 	return visible_on_bool(ppts, settings, "enable_image_similarity", "image_similarity_threshold");
+}
+
+static bool enable_background_image(obs_properties_t *ppts, obs_property_t *p, obs_data_t *settings)
+{
+	UNUSED_PARAMETER(p);
+	return visible_on_bool(ppts, settings, "enable_background_image", "background_image");
 }
 
 static bool enable_advanced_settings(obs_properties_t *ppts, obs_property_t *p, obs_data_t *settings)
@@ -174,6 +185,9 @@ obs_properties_t *background_filter_properties(void *data)
 							    OBS_COMBO_TYPE_LIST, OBS_COMBO_FORMAT_STRING);
 
 	obs_property_list_add_string(p_use_gpu, obs_module_text("CPU"), USEGPU_CPU);
+#ifdef HAVE_ONNXRUNTIME_DML_EP
+	obs_property_list_add_string(p_use_gpu, obs_module_text("GPUDirectML"), USEGPU_DML);
+#endif
 #ifdef HAVE_ONNXRUNTIME_CUDA_EP
 	obs_property_list_add_string(p_use_gpu, obs_module_text("GPUCUDA"), USEGPU_CUDA);
 #endif
@@ -219,6 +233,14 @@ obs_properties_t *background_filter_properties(void *data)
 	/* Background Blur Props */
 	obs_properties_add_int_slider(props, "blur_background", obs_module_text("BlurBackgroundFactor0NoBlurUseColor"),
 				      0, 20, 1);
+
+	/* Background Image Props */
+	obs_property_t *p_enable_background_image =
+		obs_properties_add_bool(props, "enable_background_image", obs_module_text("EnableBackgroundImage"));
+	obs_property_set_modified_callback(p_enable_background_image, enable_background_image);
+
+	obs_properties_add_path(props, "background_image", obs_module_text("BackgroundImage"), OBS_PATH_FILE,
+				"Images (*.png *.jpg *.jpeg *.bmp);;All files (*.*)", nullptr);
 
 	obs_property_t *p_enable_focal_blur =
 		obs_properties_add_bool(props, "enable_focal_blur", obs_module_text("EnableFocalBlur"));
@@ -268,6 +290,8 @@ void background_filter_defaults(obs_data_t *settings)
 	obs_data_set_default_string(settings, "model_select", MODEL_MEDIAPIPE);
 	obs_data_set_default_int(settings, "mask_every_x_frames", 1);
 	obs_data_set_default_int(settings, "blur_background", 0);
+	obs_data_set_default_bool(settings, "enable_background_image", false);
+	obs_data_set_default_string(settings, "background_image", "");
 	obs_data_set_default_int(settings, "numThreads", 1);
 	obs_data_set_default_bool(settings, "enable_focal_blur", false);
 	obs_data_set_default_double(settings, "temporal_smooth_factor", 0.85);
@@ -275,6 +299,31 @@ void background_filter_defaults(obs_data_t *settings)
 	obs_data_set_default_bool(settings, "enable_image_similarity", true);
 	obs_data_set_default_double(settings, "blur_focus_point", 0.1);
 	obs_data_set_default_double(settings, "blur_focus_depth", 0.0);
+}
+
+// Must be called inside the graphics context. An empty path releases the picture.
+static void load_background_image(background_removal_filter *tf, const std::string &path)
+{
+	// update runs on every slider move, so only decode when the file selection changes
+	if (path == tf->backgroundImagePath) {
+		return;
+	}
+
+	gs_texture_destroy(tf->backgroundImage);
+	tf->backgroundImage = nullptr;
+	tf->backgroundImagePath = path;
+
+	if (path.empty()) {
+		return;
+	}
+
+	tf->backgroundImage = gs_texture_create_from_file(path.c_str());
+	if (tf->backgroundImage) {
+		obs_log(LOG_INFO, "Background image loaded: %ux%u", gs_texture_get_width(tf->backgroundImage),
+			gs_texture_get_height(tf->backgroundImage));
+	} else {
+		obs_log(LOG_WARNING, "Failed to load the background image");
+	}
 }
 
 void background_filter_update(void *data, obs_data_t *settings)
@@ -369,6 +418,10 @@ void background_filter_update(void *data, obs_data_t *settings)
 	gs_effect_destroy(tf->kawaseBlurEffect);
 	tf->kawaseBlurEffect = gs_effect_create_from_file(kawaseBlurEffectPath, NULL);
 	bfree(kawaseBlurEffectPath);
+
+	load_background_image(tf.get(), obs_data_get_bool(settings, "enable_background_image")
+						? obs_data_get_string(settings, "background_image")
+						: "");
 
 	obs_leave_graphics();
 
@@ -480,6 +533,7 @@ void background_filter_destroy(void *data)
 			}
 			gs_effect_destroy((*ptr)->effect);
 			gs_effect_destroy((*ptr)->kawaseBlurEffect);
+			gs_texture_destroy((*ptr)->backgroundImage);
 			obs_leave_graphics();
 		}
 		// Delete the pointer to shared_ptr
@@ -787,8 +841,11 @@ void background_filter_video_render(void *data, gs_effect_t *_effect)
 		}
 	}
 
+	// A picture replaces the real background, so there is nothing to blur
+	const bool useBackgroundImage = tf->backgroundImage != nullptr;
+
 	// Output the masked image
-	gs_texture_t *blurredTexture = blur_background(tf, width, height, alphaTexture);
+	gs_texture_t *blurredTexture = useBackgroundImage ? nullptr : blur_background(tf, width, height, alphaTexture);
 
 	if (!obs_source_process_filter_begin(tf->source, GS_RGBA, OBS_ALLOW_DIRECT_RENDERING)) {
 		if (tf->source) {
@@ -812,7 +869,18 @@ void background_filter_video_render(void *data, gs_effect_t *_effect)
 	gs_reset_blend_state();
 
 	const char *techName;
-	if (tf->blurBackground > 0) {
+	if (useBackgroundImage) {
+		const float imageAspect = (float)gs_texture_get_width(tf->backgroundImage) /
+					  (float)gs_texture_get_height(tf->backgroundImage);
+		const float frameAspect = (float)width / (float)height;
+
+		struct vec2 scale;
+		vec2_set(&scale, std::min(1.0f, frameAspect / imageAspect), std::min(1.0f, imageAspect / frameAspect));
+
+		gs_effect_set_texture(gs_effect_get_param_by_name(tf->effect, "backgroundImage"), tf->backgroundImage);
+		gs_effect_set_vec2(gs_effect_get_param_by_name(tf->effect, "backgroundScale"), &scale);
+		techName = "DrawWithImage";
+	} else if (tf->blurBackground > 0) {
 		if (tf->enableFocalBlur)
 			techName = "DrawWithFocalBlur";
 		else

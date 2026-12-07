@@ -7,6 +7,10 @@
 #include <cpu_provider_factory.h>
 #include <filesystem>
 
+#ifdef HAVE_ONNXRUNTIME_DML_EP
+#include <dml_provider_factory.h>
+#endif
+
 #if defined(__APPLE__)
 #include <coreml_provider_factory.h>
 #endif
@@ -60,6 +64,11 @@ int createOrtSession(filter_data *tf)
 	bfree(modelFilepath_rawPtr);
 
 	try {
+#ifdef HAVE_ONNXRUNTIME_DML_EP
+		if (tf->useGPU == USEGPU_DML) {
+			Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_DML(sessionOptions, 0));
+		}
+#endif
 #ifdef HAVE_ONNXRUNTIME_CUDA_EP
 		if (tf->useGPU == USEGPU_CUDA) {
 			Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_CUDA(sessionOptions, 0));

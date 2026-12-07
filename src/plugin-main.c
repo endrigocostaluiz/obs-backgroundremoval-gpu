@@ -9,8 +9,6 @@
 
 #include "plugin-support.h"
 
-#include "update-checker/update-checker.h"
-
 OBS_DECLARE_MODULE()
 OBS_MODULE_USE_DEFAULT_LOCALE(PLUGIN_NAME, "en-US")
 
@@ -23,7 +21,7 @@ bool obs_module_load(void)
 	obs_register_source(&enhance_filter_info);
 	obs_log(LOG_INFO, "Plugin loaded successfully (version %s)", PLUGIN_VERSION);
 
-	check_update();
+	// No update check: installing an upstream release would overwrite this fork
 
 	return true;
 }

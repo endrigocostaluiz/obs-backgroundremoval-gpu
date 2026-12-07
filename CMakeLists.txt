@@ -220,6 +220,16 @@ target_sources(
     src/enhance-filter-info.c
 )
 
+### DirectML execution provider (Windows only, needs the ONNX Runtime DirectML package)
+option(ENABLE_DIRECTML "Enable the DirectML execution provider" OFF)
+
+if(MSVC AND ENABLE_DIRECTML)
+  target_compile_definitions(${CMAKE_PROJECT_NAME} PRIVATE HAVE_ONNXRUNTIME_DML_EP)
+  target_sources(${CMAKE_PROJECT_NAME} PRIVATE src/DelayLoad.cpp)
+  target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE delayimp)
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE /DELAYLOAD:onnxruntime.dll)
+endif()
+
 ### Hide symbols
 if(APPLE)
   target_link_options(
